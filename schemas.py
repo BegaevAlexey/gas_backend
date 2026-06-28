@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, Enum, DateTime, func, Numeric
+from sqlalchemy import Column, Integer, String, ForeignKey, Enum, DateTime, func, Numeric, Boolean
 from sqlalchemy.orm import relationship, declarative_base
 
 from enum import Enum as PyEnum
@@ -18,8 +18,11 @@ class User(Base):
     password_hash = Column(String, nullable=False)
     uuid = Column(String, unique=True, nullable=False, index=True)
     status = Column(Enum(UserStatus), nullable=False)  # executor или operator
+    is_active = Column(Boolean, default=True, nullable=False)
 
-    private = relationship("PrivateData", back_populates="user", uselist=False)
+    private_data = relationship("PrivateData", uselist=False, back_populates="user")
+    created_orders = relationship("Order", foreign_keys="Order.user_id", back_populates="creator")
+    executed_orders = relationship("Order", foreign_keys="Order.executor_id", back_populates="executor")
 
 # PRIVATE DATA
 class PrivateData(Base):

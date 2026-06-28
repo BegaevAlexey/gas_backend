@@ -75,6 +75,22 @@ def admin_register_user(
         "uuid": str(new_user.uuid)
     }
 
+# Запрос на деактивацию пользователя
+# Запрос: uuid
+# Ответ: статус запроса
+@app.post("/api/admin/deactivate-user")
+def deactivate_user(
+    payload: UuidRequest,
+    db: Session = Depends(get_db)
+):
+    user = db.query(User).filter(User.uuid == payload.uuid).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+
+    user.is_active = False
+    db.commit()
+    return {"status": "success", "message": "Пользователь деактивирован"}
+
 
 # Запрос на авторизацию
 # Запрос: почта и пароль
@@ -86,6 +102,12 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Неверные учетные данные"
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь деактивирован"
         )
 
     if not pwd_context.verify(request.password, user.password_hash):
@@ -106,6 +128,12 @@ def get_private_data(request: UuidRequest, db: Session = Depends(get_db)):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Пользователь не найден"
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь деактивирован"
         )
 
     # 2. Получаем связанные private_data
@@ -141,6 +169,12 @@ def get_types_work(request: UuidRequest, db: Session = Depends(get_db)):
             detail="Пользователь не найден"
         )
 
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь деактивирован"
+        )
+
     # 2. Получаем все типы работ
     # В реальном проекте можно добавить фильтрацию по статусу пользователя,
     # если исполнителям и операторам нужны разные списки.
@@ -167,6 +201,12 @@ def get_executors_list(request: UuidRequest, db: Session = Depends(get_db)):
             detail="Пользователь не найден"
         )
 
+    if not caller.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь деактивирован"
+        )
+
     # 2. Получаем всех исполнителей (status = executor) вместе с их name/surname
     executors = (
         db.query(User.id, PrivateData.surname, PrivateData.name)
@@ -179,6 +219,9 @@ def get_executors_list(request: UuidRequest, db: Session = Depends(get_db)):
         executors=[ExecutorListItem(id=e.id, surname=e.surname, name=e.name)  for e in executors]
     )
 
+# Созадание заявки
+# Запрос: uuid и данные по заявке
+# Ответ: статус и номер заявки
 @app.post("/api/order/create")
 def create_order(request: UuidRequest, order_data: OrderCreateUpdate, db: Session = Depends(get_db)):
     # 1. Проверяем оператора
@@ -187,6 +230,12 @@ def create_order(request: UuidRequest, order_data: OrderCreateUpdate, db: Sessio
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Оператор не найден"
+        )
+
+    if not operator.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь деактивирован"
         )
 
     # 2. Создаём заказ
@@ -234,6 +283,12 @@ def update_order_operator(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Оператор не найден"
+        )
+
+    if not operator.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь деактивирован"
         )
 
     # 2. Находим заявку
@@ -292,6 +347,12 @@ def update_order_executor(
     executor = db.query(User).filter(User.uuid == request.uuid).first()
     if not executor:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Исполнитель не найден")
+
+    if not executor.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь деактивирован"
+        )
 
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
