@@ -1,0 +1,108 @@
+from typing import List, Optional
+from datetime import datetime
+
+from pydantic import BaseModel, EmailStr, Field
+
+# Создание пользоватея
+class AdminRegisterUserRequest(BaseModel):
+    mail: EmailStr = Field(..., description="Почта пользователя (будет логином)")
+    password: str = Field(..., min_length=8, description="Пароль (минимум 8 символов)")
+    status: str = Field(..., pattern=r"^(operator|executor)$", description="Статус: operator или executor")
+
+    # Персональные данные (то, что собрали с сотрудников заранее)
+    name: str = Field(..., min_length=1)
+    surname: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=5)
+    address: str = Field(..., min_length=1)
+
+class LoginRequest(BaseModel):
+    mail: str
+    password: str
+
+class LoginResponse(BaseModel):
+    uuid: str
+    status: str  # "executor" или "operator"
+
+class UuidRequest(BaseModel):
+    uuid: str
+
+# Элемент списка исполнителей
+class ExecutorListItem(BaseModel):
+    id: int
+    surname: str
+    name: str
+
+# Список исполнителей
+class ExecutorsListResponse(BaseModel):
+    executors: List[ExecutorListItem]
+
+class PrivateDataResponse(BaseModel):
+    name: str
+    surname: str
+    phone: str
+    email: str
+    address: str
+
+# Типы работ
+class TypeWorkResponse(BaseModel):
+    id: int
+    name: str
+
+# Список типов работ
+class TypesWorkListResponse(BaseModel):
+    types: List[TypeWorkResponse]
+
+class OrderCreateUpdate(BaseModel):
+    customer_name: str
+    customer_phone: str
+    customer_address: str
+    agent: str
+    description: Optional[str] = None
+
+    type_work_id: int
+    executor_id: Optional[int] = None
+
+    price: float
+    costs: float
+
+    due_date: datetime
+
+# Для оператора: можно править всё
+class OrderUpdateOperator(BaseModel):
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_address: Optional[str] = None
+    agent: Optional[str] = None
+    description: Optional[str] = None
+
+    type_work_id: Optional[int] = None
+    executor_id: Optional[int] = None
+
+    price: Optional[float] = None
+    costs: Optional[float] = None
+    due_date: Optional[datetime] = None
+
+# Модель для обновления заявки оператором
+class OrderUpdateOperatorRequest(BaseModel):
+    uuid: str                               # UUID оператора (для проверки прав)
+
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_address: Optional[str] = None
+    agent: Optional[str] = None
+    description: Optional[str] = None
+
+    type_work_id: Optional[int] = None
+    executor_id: Optional[int] = None
+
+    price: Optional[float] = None
+    costs: Optional[float] = None
+    due_date: Optional[datetime] = None
+
+# Для исполнителя: только тип работ
+class OrderUpdateExecutorRequest(BaseModel):
+    uuid: str  # UUID оператора (для проверки прав)
+    type_work_id: int
+
+
+

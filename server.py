@@ -1,0 +1,331 @@
+from datetime import datetime
+import uvicorn
+
+from fastapi import FastAPI, Depends, HTTPException, status, Path
+from sqlalchemy.orm import Session
+from passlib.context import CryptContext
+
+from database import get_db, SessionLocal
+from schemas import User, PrivateData, TypeWork, Order
+from models import AdminRegisterUserRequest, LoginRequest, LoginResponse, UuidRequest, PrivateDataResponse, \
+    TypeWorkResponse, TypesWorkListResponse, ExecutorsListResponse, ExecutorListItem, OrderCreateUpdate, \
+    OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest
+
+from utils.password import hash_password
+
+app = FastAPI()
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+# Запрос на создание нового пользователя
+# Запрос: почта и пароль
+# Ответ: uuid и статус
+@app.post("/api/admin/register-user")
+def admin_register_user(
+        data: AdminRegisterUserRequest,
+        db: Session = Depends(get_db)
+):
+    # 1. Проверка: пользователь с такой почтой уже есть?
+    existing = db.query(User).filter(User.mail == data.mail).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Пользователь с такой почтой уже существует"
+        )
+
+    # 2. Хэшируем пароль
+    password_hash = hash_password(data.password)
+
+    # 3. Создаём пользователя (uuid сгенерируется в БД)
+    new_user = User(
+        mail=data.mail,
+        password_hash=password_hash,
+        status=data.status  # operator / executor
+    )
+
+    db.add(new_user)
+    db.flush()  # чтобы получить new_user.id до commit
+
+    # 4. Сразу добавляем персональные данные (те самые ФИО, телефон и т.д.)
+    private = PrivateData(
+        user_id=new_user.id,
+        name=data.name,
+        surname=data.surname,
+        phone=data.phone,
+        address=data.address
+    )
+    db.add(private)
+
+    # 5. Commit в одной транзакции: либо всё, либо ничего
+    try:
+        db.commit()
+        db.refresh(new_user)  # теперь у new_user точно есть id и uuid
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Ошибка при регистрации пользователя"
+        )
+
+    # Возвращаем только статус и подтверждение
+    return {
+        "status": "success",
+        "message": "Пользователь успешно зарегистрирован",
+        "user_id": new_user.id,
+        "uuid": str(new_user.uuid)
+    }
+
+
+# Запрос на авторизацию
+# Запрос: почта и пароль
+# Ответ: uuid и статус
+@app.post("/api/login", response_model=LoginResponse)
+def login(request: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.mail == request.mail).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверные учетные данные"
+        )
+
+    if not pwd_context.verify(request.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверные учетные данные"
+        )
+
+    return LoginResponse(uuid=user.uuid, status=user.status.value)
+
+
+# Запрос персональных данных
+@app.post("/api/private_data")
+def get_private_data(request: UuidRequest, db: Session = Depends(get_db)):
+    # 1. Ищем пользователя по uuid
+    user = db.query(User).filter(User.uuid == request.uuid).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Пользователь не найден"
+        )
+
+    # 2. Получаем связанные private_data
+    # благодаря relationship можно взять user.private
+    private = user.private
+    if not private:
+        # если записи в private_data нет — тоже ошибка или пустой объект, зависит от требований
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Личные данные не найдены"
+        )
+
+    # 3. Формируем ответ
+    return PrivateDataResponse(
+        name=private.name,
+        surname=private.surname,
+        phone=private.phone,
+        email=user.mail,  # берём почту из users
+        address=private.address,
+    )
+
+
+# Запрос списка типов работ
+# Запрос: uuid
+# Ответ: список[id, стровокое написание работ]
+@app.post("/api/types_work", response_model=TypesWorkListResponse)
+def get_types_work(request: UuidRequest, db: Session = Depends(get_db)):
+    # 1. Проверяем, что пользователь с таким uuid существует
+    user = db.query(User).filter(User.uuid == request.uuid).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Пользователь не найден"
+        )
+
+    # 2. Получаем все типы работ
+    # В реальном проекте можно добавить фильтрацию по статусу пользователя,
+    # если исполнителям и операторам нужны разные списки.
+    types = db.query(TypeWork).all()
+
+    if not types:
+        # Если справочник пустой — можно вернуть пустой список, а не ошибку.
+        return TypesWorkListResponse(types=[])
+
+    return TypesWorkListResponse(
+        types=[TypeWorkResponse(id=t.id, name=t.name) for t in types]
+    )
+
+# Запрос списка иполнителей
+# Запрос: uuid
+# Ответ: список[id пользователя, имя пользователя, фамилия пользователя]
+@app.post("/api/executor/list", response_model=ExecutorsListResponse)
+def get_executors_list(request: UuidRequest, db: Session = Depends(get_db)):
+    # 1. Проверяем существование пользователя по uuid (любой роли)
+    caller = db.query(User).filter(User.uuid == request.uuid).first()
+    if not caller:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Пользователь не найден"
+        )
+
+    # 2. Получаем всех исполнителей (status = executor) вместе с их name/surname
+    executors = (
+        db.query(User.id, PrivateData.surname, PrivateData.name)
+        .join(PrivateData, User.id == PrivateData.user_id)
+        .filter(User.status == "executor")
+        .all()
+    )
+
+    return ExecutorsListResponse(
+        executors=[ExecutorListItem(id=e.id, surname=e.surname, name=e.name)  for e in executors]
+    )
+
+@app.post("/api/order/create")
+def create_order(request: UuidRequest, order_data: OrderCreateUpdate, db: Session = Depends(get_db)):
+    # 1. Проверяем оператора
+    operator = db.query(User).filter(User.uuid == request.uuid).first()
+    if not operator:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Оператор не найден"
+        )
+
+    # 2. Создаём заказ
+    new_order = Order(
+        user_id=operator.id,
+        executor_id=order_data.executor_id,
+        type_work_id=order_data.type_work_id,
+
+        customer_name=order_data.customer_name,
+        customer_phone=order_data.customer_phone,
+        customer_address=order_data.customer_address,
+        agent=order_data.agent,
+        description=order_data.description,
+
+        price=order_data.price,
+        costs=order_data.costs,
+
+        due_date=order_data.due_date,
+
+        updated_by=operator.id
+    )
+
+    db.add(new_order)
+    db.commit()
+    # db.refresh(new_order)  # не нужен, если не возвращаем объект
+
+    # 3. Возвращаем простой JSON
+    return {
+        "status": "success",
+        "message": "Заявка успешно создана",
+        "order_id": new_order.id   # полезно: можно сразу показать «№ 42» в интерфейсе
+    }
+
+# Запрос на редактирование заявки от оператора
+# --- Оператор: полное редактирование ---
+@app.post("/api/order/update/operator/{order_id}")
+def update_order_operator(
+    payload: OrderUpdateOperatorRequest,
+    order_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db)
+):
+    # 1. Находим пользователя по uuid
+    operator = db.query(User).filter(User.uuid == payload.uuid).first()
+    if not operator:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Оператор не найден"
+        )
+
+    # 2. Находим заявку
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Заявка не найдена"
+        )
+
+    # 3. Проверка прав: оператор может обновлять любую заявку (или можно добавить проверку по user_id, если нужно)
+    # Если требуется, чтобы обновлять мог только тот, кто создал:
+    # if order.user_id != operator.id:
+    #     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Нет прав на обновление этой заявки")
+
+    # 4. Применяем обновления только для переданных полей (частичное обновление)
+    if payload.status is not None:
+        order.status = payload.status
+    if payload.comment is not None:
+        order.comment = payload.comment
+    if payload.price is not None:
+        order.price = payload.price
+    if payload.costs is not None:
+        order.costs = payload.costs
+    if payload.due_date is not None:
+        order.due_date = payload.due_date
+
+    # Обновляем метаданные аудита
+    order.updated_by = operator.id
+    order.updated_at = datetime.utcnow()
+
+    try:
+        db.commit()
+        db.refresh(order)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Ошибка при обновлении заявки"
+        )
+
+    return {
+        "status": "success",
+        "message": "Заявка успешно обновлена",
+        "order_id": order.id
+    }
+
+# Запрос на редактирование заявки от исполнителя
+# --- Исполнитель: только тип работ ---
+@app.post("/api/order/update/executor/{order_id}")
+def update_order_executor(
+    request: OrderUpdateExecutorRequest,
+    order_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db)
+):
+    executor = db.query(User).filter(User.uuid == request.uuid).first()
+    if not executor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Исполнитель не найден")
+
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Заявка не найдена")
+
+    # Дополнительная проверка: это действительно его заявка?
+    # Если хочешь, чтобы исполнитель мог править только свои заявки — раскомментируй:
+    # if order.executor_id != executor.id:
+    #     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Нельзя править чужую заявку")
+
+    # Меняем только type_work_id
+    order.type_work_id = request.type_work_id
+
+    # Фиксируем изменения
+    order.updated_at = datetime.now()
+    order.updated_by = executor.id
+
+    db.commit()
+
+    return {
+        "status": "success",
+        "message": "Тип работ успешно обновлён исполнителем",
+        "order_id": order.id
+    }
+
+if __name__ == "__main__":
+    print("🚀 Запуск сервера...")
+
+    print("\n🔗 http://localhost:8000")
+    print("📚 Документация: http://localhost:8000/docs")
+
+    # Исправленный запуск
+    uvicorn.run(
+        app,  # Передаем объект app напрямую
+        host="0.0.0.0",
+        port=8000
+    )
