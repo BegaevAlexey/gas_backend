@@ -1,0 +1,94 @@
+{
+  "users": [
+    {
+      "email": "ivan.petrov@company.local",
+      "password": "Petrov123!",
+      "name": "Иван",
+      "surname": "Петров",
+      "phone": "+79001112233",
+      "address": "ул. Ленина, д. 1, кв. 5",
+      "status": "operator"
+    },
+    {
+      "email": "anna.smirnova@company.local",
+      "password": "Smirnova99",
+      "name": "Анна",
+      "surname": "Смирнова",
+      "phone": "+79004445566",
+      "address": "пр. Мира, д. 10, кв. 12",
+      "status": "operator"
+    },
+    {
+      "email": "dmitry.volkov@company.local",
+      "password": "VolkovPass7",
+      "name": "Дмитрий",
+      "surname": "Волков",
+      "phone": "+79007778899",
+      "address": "пер. Тихий, д. 3, кв. 20",
+      "status": "operator"
+    },
+    {
+      "email": "elena.kozlova@company.local",
+      "password": "Kozlova2024",
+      "name": "Елена",
+      "surname": "Козлова",
+      "phone": "+79001234567",
+      "address": "ул. Гагарина, д. 5, кв. 8",
+      "status": "executor"
+    },
+    {
+      "email": "alexey.novikov@company.local",
+      "password": "NovikovWork8",
+      "name": "Алексей",
+      "surname": "Новиков",
+      "phone": "+79009876543",
+      "address": "ул. Строителей, д. 2, кв. 15",
+      "status": "executor"
+    },
+    {
+      "email": "maria.sokolova@company.local",
+      "password": "SokolovaTest9",
+      "name": "Мария",
+      "surname": "Соколова",
+      "phone": "+79005554433",
+      "address": "б-р Центральный, д. 7, кв. 3",
+      "status": "executor"
+    },
+    {
+      "email": "sergey.morozov@company.local",
+      "password": "MorozovCode1",
+      "name": "Сергей",
+      "surname": "Морозов",
+      "phone": "+79002223344",
+      "address": "ул. Парковая, д. 9, кв. 11",
+      "status": "executor"
+    },
+    {
+      "email": "natalia.fomina@company.local",
+      "password": "FominaSecure5",
+      "name": "Наталья",
+      "surname": "Фомина",
+      "phone": "+79008887766",
+      "address": "ул. Октябрьская, д. 4, кв. 22",
+      "status": "executor"
+    },
+    {
+      "email": "vladimir.lebedev@company.local",
+      "password": "LebedevDev23",
+      "name": "Владимир",
+      "surname": "Лебедев",
+      "phone": "+79003332211",
+      "address": "пр. Победы, д. 6, кв. 9",
+      "status": "executor"
+    },
+    {
+      "email": "olga.vasilieva@company.local",
+      "password": "VasilievaData7",
+      "name": "Ольга",
+      "surname": "Васильева",
+      "phone": "+79006665544",
+      "address": "ул. Советская, д. 8, кв. 1",
+      "status": "executor"
+    }
+  ]
+}
