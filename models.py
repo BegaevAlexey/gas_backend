@@ -1,108 +1,165 @@
-from typing import List, Optional
 from datetime import datetime
+from typing import Optional, List
+from sqlalchemy import (
+    Column, Integer, String, DateTime, ForeignKey,
+    Text, Boolean, DECIMAL, Enum, Index, func, UUID
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+import uuid
+import enum
 
-from pydantic import BaseModel, EmailStr, Field
+class Base(DeclarativeBase):
+    pass
 
-# Создание пользоватея
-class AdminRegisterUserRequest(BaseModel):
-    mail: EmailStr = Field(..., description="Почта пользователя (будет логином)")
-    password: str = Field(..., min_length=8, description="Пароль (минимум 8 символов)")
-    status: str = Field(..., pattern=r"^(operator|executor)$", description="Статус: operator или executor")
+# Enum для статуса пользователя (соответствует user_status_enum в БД)
+class UserStatus(enum.Enum):
+    executor = "executor"
+    operator = "operator"
 
-    # Персональные данные (то, что собрали с сотрудников заранее)
-    name: str = Field(..., min_length=1)
-    surname: str = Field(..., min_length=1)
-    phone: str = Field(..., min_length=5)
-    address: str = Field(..., min_length=1)
+class User(Base):
+    __tablename__ = "users"
 
-class LoginRequest(BaseModel):
-    mail: str
-    password: str
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    mail: Mapped[str] = mapped_column(String, unique=True, nullable=False, index=True)
+    password_hash: Mapped[str] = mapped_column(String, nullable=False)
+    uuid = mapped_column(UUID, default=uuid.uuid4, unique=True, nullable=False, index=True)
+    status: Mapped[UserStatus] = mapped_column(Enum(UserStatus), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
 
-class LoginResponse(BaseModel):
-    uuid: str
-    status: str  # "executor" или "operator"
+    # Связи
+    private_data: Mapped[Optional["PrivateData"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        uselist=False
+    )
+    orders_created: Mapped[List["Order"]] = relationship(
+        back_populates="user",
+        foreign_keys="[Order.user_id]",
+        cascade="all, delete-orphan"
+    )
+    orders_assigned: Mapped[List["Order"]] = relationship(
+        back_populates="executor",
+        foreign_keys="[Order.executor_id]"
+    )
+    orders_updated: Mapped[List["Order"]] = relationship(
+        back_populates="updated_by_user",
+        foreign_keys="[Order.updated_by]"
+    )
 
-class UuidRequest(BaseModel):
-    uuid: str
-
-# Элемент списка исполнителей
-class ExecutorListItem(BaseModel):
-    id: int
-    surname: str
-    name: str
-
-# Список исполнителей
-class ExecutorsListResponse(BaseModel):
-    executors: List[ExecutorListItem]
-
-class PrivateDataResponse(BaseModel):
-    name: str
-    surname: str
-    phone: str
-    email: str
-    address: str
-
-# Типы работ
-class TypeWorkResponse(BaseModel):
-    id: int
-    name: str
-
-# Список типов работ
-class TypesWorkListResponse(BaseModel):
-    types: List[TypeWorkResponse]
-
-class OrderCreateUpdate(BaseModel):
-    customer_name: str
-    customer_phone: str
-    customer_address: str
-    agent: str
-    description: Optional[str] = None
-
-    type_work_id: int
-    executor_id: Optional[int] = None
-
-    price: float
-    costs: float
-
-    due_date: datetime
-
-# Для оператора: можно править всё
-class OrderUpdateOperator(BaseModel):
-    customer_name: Optional[str] = None
-    customer_phone: Optional[str] = None
-    customer_address: Optional[str] = None
-    agent: Optional[str] = None
-    description: Optional[str] = None
-
-    type_work_id: Optional[int] = None
-    executor_id: Optional[int] = None
-
-    price: Optional[float] = None
-    costs: Optional[float] = None
-    due_date: Optional[datetime] = None
-
-# Модель для обновления заявки оператором
-class OrderUpdateOperatorRequest(BaseModel):
-    uuid: str                               # UUID оператора (для проверки прав)
-
-    customer_name: Optional[str] = None
-    customer_phone: Optional[str] = None
-    customer_address: Optional[str] = None
-    agent: Optional[str] = None
-    description: Optional[str] = None
-
-    type_work_id: Optional[int] = None
-    executor_id: Optional[int] = None
-
-    price: Optional[float] = None
-    costs: Optional[float] = None
-    due_date: Optional[datetime] = None
-
-# Для исполнителя: только тип работ
-class OrderUpdateExecutorRequest(BaseModel):
-    uuid: str  # UUID оператора (для проверки прав)
-    type_work_id: int
+    def __repr__(self) -> str:
+        return f"<User(id={self.id}, mail={self.mail}, status={self.status.value})>"
 
 
+class PrivateData(Base):
+    __tablename__ = "private_data"
 
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    surname: Mapped[str] = mapped_column(String, nullable=False)
+    phone: Mapped[str] = mapped_column(String, nullable=False)
+    address: Mapped[str] = mapped_column(String, nullable=False)
+
+    # Связь с пользователем (один-к-одному)
+    user: Mapped["User"] = relationship(back_populates="private_data")
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.surname} {self.name}"
+
+    def __repr__(self) -> str:
+        return f"<PrivateData(user_id={self.user_id}, full_name={self.full_name})>"
+
+
+class TypeWork(Base):
+    __tablename__ = "types_work"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+
+    # Связь с заказами
+    orders: Mapped[List["Order"]] = relationship(back_populates="type_work")
+
+    def __repr__(self) -> str:
+        return f"<TypeWork(id={self.id}, name={self.name})>"
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    # Внешние ключи
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+    executor_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
+    type_work_id: Mapped[int] = mapped_column(
+        ForeignKey("types_work.id"),
+        nullable=False,
+        index=True
+    )
+
+    # Данные заказчика
+    customer_name: Mapped[str] = mapped_column(String, nullable=False)
+    customer_phone: Mapped[str] = mapped_column(String, nullable=False)
+    customer_address: Mapped[str] = mapped_column(String, nullable=False)
+
+    # Дополнительные поля
+    agent: Mapped[str] = mapped_column(String, nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Финансы
+    price: Mapped[float] = mapped_column(DECIMAL(10, 2), nullable=False, default=0)
+    costs: Mapped[float] = mapped_column(DECIMAL(10, 2), nullable=False, default=0)
+
+    # Даты
+    due_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=func.now(),
+        nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+        index=True
+    )
+    updated_by: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    # Связи
+    user: Mapped["User"] = relationship(
+        back_populates="orders_created",
+        foreign_keys=[user_id]
+    )
+    executor: Mapped[Optional["User"]] = relationship(
+        back_populates="orders_assigned",
+        foreign_keys=[executor_id]
+    )
+    type_work: Mapped["TypeWork"] = relationship(back_populates="orders")
+    updated_by_user: Mapped[Optional["User"]] = relationship(
+        back_populates="orders_updated",
+        foreign_keys=[updated_by]
+    )
+
+    @property
+    def profit(self) -> float:
+        """Расчет прибыли по заказу"""
+        return float(self.price) - float(self.costs)
+
+    def __repr__(self) -> str:
+        return f"<Order(id={self.id}, customer={self.customer_name}, price={self.price})>"

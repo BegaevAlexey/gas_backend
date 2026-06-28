@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 
 from database import get_db, SessionLocal
-from schemas import User, PrivateData, TypeWork, Order
-from models import AdminRegisterUserRequest, LoginRequest, LoginResponse, UuidRequest, PrivateDataResponse, \
+from models import User, PrivateData, TypeWork, Order
+from schemas import AdminRegisterUserRequest, LoginRequest, LoginResponse, UuidRequest, PrivateDataResponse, \
     TypeWorkResponse, TypesWorkListResponse, ExecutorsListResponse, ExecutorListItem, OrderCreateUpdate, \
     OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest
 

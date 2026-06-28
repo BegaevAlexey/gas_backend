@@ -5,7 +5,7 @@ from getpass import getpass
 from sqlalchemy.orm import Session
 
 from database import engine, SessionLocal
-from schemas import User, PrivateData
+from models import User, PrivateData
 from utils.password import hash_password  # тот же hash_password, что в бэкенде
 
 class UserData:
@@ -93,17 +93,13 @@ def create_user_db(user_data: UserData) -> None:
         db.close()
 
 def create_user():
-    db: Session = SessionLocal()
     try:
         user_data = generate_user_data()
         create_user_db(user_data)
 
     except Exception as e:
-        db.rollback()
         print(f"\n❌ Ошибка при регистрации: {e}")
         sys.exit(1)
-    finally:
-        db.close()
 
 if __name__ == "__main__":
     create_user()

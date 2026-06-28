@@ -1,77 +1,105 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, Enum, DateTime, func, Numeric, Boolean
-from sqlalchemy.orm import relationship, declarative_base
+from typing import List, Optional
+from datetime import datetime
 
-from enum import Enum as PyEnum
+from pydantic import BaseModel, EmailStr, Field
 
-Base = declarative_base()
+# Создание пользоватея
+class AdminRegisterUserRequest(BaseModel):
+    mail: EmailStr = Field(..., description="Почта пользователя (будет логином)")
+    password: str = Field(..., min_length=8, description="Пароль (минимум 8 символов)")
+    status: str = Field(..., pattern=r"^(operator|executor)$", description="Статус: operator или executor")
 
-class UserStatus(PyEnum):
-    executor = "executor"
-    operator = "operator"
+    # Персональные данные (то, что собрали с сотрудников заранее)
+    name: str = Field(..., min_length=1)
+    surname: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=5)
+    address: str = Field(..., min_length=1)
 
-# USERS
-class User(Base):
-    __tablename__ = "users"
+class LoginRequest(BaseModel):
+    mail: str
+    password: str
 
-    id = Column(Integer, primary_key=True, index=True)
-    mail = Column(String, unique=True, nullable=False)
-    password_hash = Column(String, nullable=False)
-    uuid = Column(String, unique=True, nullable=False, index=True)
-    status = Column(Enum(UserStatus), nullable=False)  # executor или operator
-    is_active = Column(Boolean, default=True, nullable=False)
+class LoginResponse(BaseModel):
+    uuid: str
+    status: str  # "executor" или "operator"
 
-    private_data = relationship("PrivateData", uselist=False, back_populates="user")
-    created_orders = relationship("Order", foreign_keys="Order.user_id", back_populates="creator")
-    executed_orders = relationship("Order", foreign_keys="Order.executor_id", back_populates="executor")
+class UuidRequest(BaseModel):
+    uuid: str
 
-# PRIVATE DATA
-class PrivateData(Base):
-    __tablename__ = "private_data"
+# Элемент списка исполнителей
+class ExecutorListItem(BaseModel):
+    id: int
+    surname: str
+    name: str
 
-    # user_id — одновременно PK и FK на users.id
-    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
-    name = Column(String, nullable=False)
-    surname = Column(String, nullable=False)
-    phone = Column(String, nullable=False)
-    address = Column(String, nullable=False)
+# Список исполнителей
+class ExecutorsListResponse(BaseModel):
+    executors: List[ExecutorListItem]
 
-    user = relationship("User", back_populates="private")
+class PrivateDataResponse(BaseModel):
+    name: str
+    surname: str
+    phone: str
+    email: str
+    address: str
 
-# TYPES WORK
-class TypeWork(Base):
-    __tablename__ = "types_work"
+# Типы работ
+class TypeWorkResponse(BaseModel):
+    id: int
+    name: str
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, unique=True, nullable=False)  # Название типа работы
+# Список типов работ
+class TypesWorkListResponse(BaseModel):
+    types: List[TypeWorkResponse]
 
-    # Обратная связь: все заявки этого типа
-    requests = relationship("Request", back_populates="type_work")
+class OrderCreateUpdate(BaseModel):
+    customer_name: str
+    customer_phone: str
+    customer_address: str
+    agent: str
+    description: Optional[str] = None
 
-# Заявка
-class Order(Base):
-    __tablename__ = "orders"
+    type_work_id: int
+    executor_id: Optional[int] = None
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    executor_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    type_work_id = Column(Integer, ForeignKey("types_work.id"), nullable=False)
+    price: float
+    costs: float
 
-    customer_name = Column(String, nullable=False)
-    customer_phone = Column(String, nullable=False)
-    customer_address = Column(String, nullable=False)
-    agent = Column(String, nullable=False)
-    description = Column(String)
+    due_date: datetime
 
-    price = Column(Numeric(10, 2), nullable=False, default=0)
-    costs = Column(Numeric(10, 2), nullable=False, default=0)
+# Для оператора: можно править всё
+class OrderUpdateOperator(BaseModel):
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_address: Optional[str] = None
+    agent: Optional[str] = None
+    description: Optional[str] = None
 
-    due_date = Column(DateTime(timezone=True), nullable=False)
+    type_work_id: Optional[int] = None
+    executor_id: Optional[int] = None
 
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    price: Optional[float] = None
+    costs: Optional[float] = None
+    due_date: Optional[datetime] = None
 
-    # связи
-    customer = relationship("User", foreign_keys=[user_id], back_populates="created_orders")
-    executor = relationship("User", foreign_keys=[executor_id], back_populates="executed_orders")
-    type_work = relationship("TypeWork")
+# Модель для обновления заявки оператором
+class OrderUpdateOperatorRequest(BaseModel):
+    uuid: str                               # UUID оператора (для проверки прав)
+
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_address: Optional[str] = None
+    agent: Optional[str] = None
+    description: Optional[str] = None
+
+    type_work_id: Optional[int] = None
+    executor_id: Optional[int] = None
+
+    price: Optional[float] = None
+    costs: Optional[float] = None
+    due_date: Optional[datetime] = None
+
+# Для исполнителя: только тип работ
+class OrderUpdateExecutorRequest(BaseModel):
+    uuid: str  # UUID оператора (для проверки прав)
+    type_work_id: int

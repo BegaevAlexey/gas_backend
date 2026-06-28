@@ -21,3 +21,10 @@ Backend планируется писать на Python. Нужно предло
 ```shell
 python3 server.py
 ```
+
+### Тесты
+
+- Создание тестовых пользователей
+```shell
+python3 -m test.test_create_user
+```
