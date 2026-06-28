@@ -1,4 +1,3 @@
-
 # create_user.py
 import sys
 from getpass import getpass

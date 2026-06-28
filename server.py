@@ -9,7 +9,7 @@ from database import get_db, SessionLocal
 from models import User, PrivateData, TypeWork, Order
 from schemas import AdminRegisterUserRequest, LoginRequest, LoginResponse, UuidRequest, PrivateDataResponse, \
     TypeWorkResponse, TypesWorkListResponse, ExecutorsListResponse, ExecutorListItem, OrderCreateUpdate, \
-    OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest
+    OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest, UserData
 
 from utils.password import hash_password
 
@@ -116,7 +116,13 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
             detail="Неверные учетные данные"
         )
 
-    return LoginResponse(uuid=user.uuid, status=user.status.value)
+    return LoginResponse(
+        success=True,
+        message="Login successful",
+        data=UserData(
+            uuid=str(user.uuid),
+            status=user.status.value)
+        )
 
 
 # Запрос персональных данных

@@ -19,9 +19,14 @@ class LoginRequest(BaseModel):
     mail: str
     password: str
 
-class LoginResponse(BaseModel):
+class UserData(BaseModel):
     uuid: str
-    status: str  # "executor" или "operator"
+    status: str
+
+class LoginResponse(BaseModel):
+    success: bool
+    message: str
+    data: Optional[UserData] = None
 
 class UuidRequest(BaseModel):
     uuid: str
