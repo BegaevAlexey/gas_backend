@@ -270,7 +270,7 @@ def create_order(request: UuidRequest, order_data: OrderCreateUpdate, db: Sessio
     # 3. Возвращаем простой JSON
     return OrderStatusResponse(
         message="hello",
-        order_id=35
+        order_id=new_order.id
     )
 
 # Запрос на редактирование заявки от оператора
