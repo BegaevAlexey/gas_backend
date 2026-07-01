@@ -72,6 +72,10 @@ class OrderCreateUpdate(BaseModel):
 
     due_date: datetime
 
+class OrderStatusResponse(BaseModel):
+    message: str
+    order_id: int
+
 # Для оператора: можно править всё
 class OrderUpdateOperator(BaseModel):
     customer_name: Optional[str] = None

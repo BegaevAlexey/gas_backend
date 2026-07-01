@@ -9,7 +9,7 @@ from database import get_db, SessionLocal
 from models import User, PrivateData, TypeWork, Order
 from schemas import AdminRegisterUserRequest, LoginRequest, LoginResponse, UuidRequest, PrivateDataResponse, \
     TypeWorkResponse, TypesWorkListResponse, ExecutorsListResponse, ExecutorListItem, OrderCreateUpdate, \
-    OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest, UserData
+    OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest, UserData, OrderStatusResponse
 
 from utils.password import hash_password
 
@@ -228,7 +228,7 @@ def get_executors_list(request: UuidRequest, db: Session = Depends(get_db)):
 # Созадание заявки
 # Запрос: uuid и данные по заявке
 # Ответ: статус и номер заявки
-@app.post("/api/order/create")
+@app.post("/api/order/create", response_model=OrderStatusResponse)
 def create_order(request: UuidRequest, order_data: OrderCreateUpdate, db: Session = Depends(get_db)):
     # 1. Проверяем оператора
     operator = db.query(User).filter(User.uuid == request.uuid).first()
@@ -267,13 +267,11 @@ def create_order(request: UuidRequest, order_data: OrderCreateUpdate, db: Sessio
     db.add(new_order)
     db.commit()
     # db.refresh(new_order)  # не нужен, если не возвращаем объект
-
     # 3. Возвращаем простой JSON
-    return {
-        "status": "success",
-        "message": "Заявка успешно создана",
-        "order_id": new_order.id   # полезно: можно сразу показать «№ 42» в интерфейсе
-    }
+    return OrderStatusResponse(
+        message="hello",
+        order_id=35
+    )
 
 # Запрос на редактирование заявки от оператора
 # --- Оператор: полное редактирование ---
