@@ -395,9 +395,17 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
     query = (
         db.query(
             Order.id,
+            Order.customer_name,
+            Order.customer_address,
+            Order.customer_phone,
+            Order.agent,
             PrivateData.name.label("executor_name"),
             PrivateData.surname.label("executor_surname"),
-            TypeWork.name.label("type_work_name")
+            TypeWork.name.label("type_work_name"),
+            Order.due_date,
+            Order.price,
+            Order.costs,
+            Order.description
         )
         .outerjoin(User, Order.executor_id == User.id)          # исполнитель
         .outerjoin(PrivateData, User.id == PrivateData.user_id) # его личные данные
@@ -408,9 +416,17 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
     items = [
         OrderListItemOperator(
             id=row.id,
+            customer_name=row.customer_name,
+            customer_address=row.customer_address,
+            customer_phone=row.customer_phone,
+            agent_name=row.agent,
             executor_name=row.executor_name,
             executor_surname=row.executor_surname,
-            type_work_name=row.type_work_name
+            type_work_name=row.type_work_name,
+            due_date=row.due_date,
+            price=row.price,
+            costs=row.costs,
+            description=row.description
         )
         for row in query
     ]

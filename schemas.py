@@ -116,9 +116,18 @@ class OrderUpdateExecutorRequest(BaseModel):
 # Краткая строка заявки для оператора: id, исполнитель (ФИО), тип работ
 class OrderListItemOperator(BaseModel):
     id: int
+    customer_name: str
+    customer_address: str
+    customer_phone: str
+    agent_name: str
     executor_name: Optional[str] = None      # Фамилия + Имя из private_data
     executor_surname: Optional[str] = None
     type_work_name: str
+    due_date: datetime
+    price: float
+    costs: float
+    description: Optional[str] = None
+
 
 class OrdersListOperatorResponse(BaseModel):
     orders: List[OrderListItemOperator]
