@@ -112,3 +112,13 @@ class OrderUpdateOperatorRequest(BaseModel):
 class OrderUpdateExecutorRequest(BaseModel):
     uuid: str  # UUID оператора (для проверки прав)
     type_work_id: int
+
+# Краткая строка заявки для оператора: id, исполнитель (ФИО), тип работ
+class OrderListItemOperator(BaseModel):
+    id: int
+    executor_name: Optional[str] = None      # Фамилия + Имя из private_data
+    executor_surname: Optional[str] = None
+    type_work_name: str
+
+class OrdersListOperatorResponse(BaseModel):
+    orders: List[OrderListItemOperator]

@@ -9,7 +9,8 @@ from database import get_db, SessionLocal
 from models import User, PrivateData, TypeWork, Order
 from schemas import AdminRegisterUserRequest, LoginRequest, LoginResponse, UuidRequest, PrivateDataResponse, \
     TypeWorkResponse, TypesWorkListResponse, ExecutorsListResponse, ExecutorListItem, OrderCreateUpdate, \
-    OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest, UserData, OrderStatusResponse
+    OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest, UserData, OrderStatusResponse, \
+    OrderListItemOperator, OrdersListOperatorResponse
 
 from utils.password import hash_password
 
@@ -381,6 +382,40 @@ def update_order_executor(
         "message": "Тип работ успешно обновлён исполнителем",
         "order_id": order.id
     }
+
+# Запрос на список заявок от оператора
+@app.post("/api/order/list/operator", response_model=OrdersListOperatorResponse)
+def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
+    # 1. Проверяем, что пользователь существует
+    operator = db.query(User).filter(User.uuid == request.uuid).first()
+    if not operator:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Оператор не найден")
+
+    # 2. Формируем список: заказы + исполнитель (если есть) + тип работ
+    query = (
+        db.query(
+            Order.id,
+            PrivateData.name.label("executor_name"),
+            PrivateData.surname.label("executor_surname"),
+            TypeWork.name.label("type_work_name")
+        )
+        .outerjoin(User, Order.executor_id == User.id)          # исполнитель
+        .outerjoin(PrivateData, User.id == PrivateData.user_id) # его личные данные
+        .join(TypeWork, Order.type_work_id == TypeWork.id)      # тип работ
+        .all()
+    )
+
+    items = [
+        OrderListItemOperator(
+            id=row.id,
+            executor_name=row.executor_name,
+            executor_surname=row.executor_surname,
+            type_work_name=row.type_work_name
+        )
+        for row in query
+    ]
+
+    return OrdersListOperatorResponse(orders=items)
 
 if __name__ == "__main__":
     print("🚀 Запуск сервера...")
