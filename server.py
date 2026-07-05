@@ -3,6 +3,7 @@ import uvicorn
 
 from fastapi import FastAPI, Depends, HTTPException, status, Path
 from sqlalchemy.orm import Session
+from sqlalchemy.orm import aliased
 from passlib.context import CryptContext
 
 from database import get_db, SessionLocal
@@ -392,6 +393,10 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Оператор не найден")
 
     # 2. Формируем список: заказы + исполнитель (если есть) + тип работ
+    CreatorUser = aliased(User)
+    CreatorPrivateData = aliased(PrivateData)
+
+    # Запрос
     query = (
         db.query(
             Order.id,
@@ -399,23 +404,31 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
             Order.customer_address,
             Order.customer_phone,
             Order.agent,
+            # Информация об исполнителе
             PrivateData.name.label("executor_name"),
             PrivateData.surname.label("executor_surname"),
+            # Информация о создателе (операторе)
+            CreatorPrivateData.name.label("creator_name"),
+            CreatorPrivateData.surname.label("creator_surname"),
             TypeWork.name.label("type_work_name"),
             Order.due_date,
             Order.price,
             Order.costs,
             Order.description
         )
-        .outerjoin(User, Order.executor_id == User.id)          # исполнитель
-        .outerjoin(PrivateData, User.id == PrivateData.user_id) # его личные данные
-        .join(TypeWork, Order.type_work_id == TypeWork.id)      # тип работ
+        .outerjoin(User, Order.executor_id == User.id)  # исполнитель
+        .outerjoin(PrivateData, User.id == PrivateData.user_id)  # личные данные исполнителя
+        .outerjoin(CreatorUser, Order.user_id == CreatorUser.id)  # создатель (оператор)
+        .outerjoin(CreatorPrivateData, CreatorUser.id == CreatorPrivateData.user_id)  # личные данные создателя
+        .join(TypeWork, Order.type_work_id == TypeWork.id)  # тип работ
         .all()
     )
 
     items = [
         OrderListItemOperator(
             id=row.id,
+            creator_name=row.creator_name,
+            creator_surname=row.creator_surname,
             customer_name=row.customer_name,
             customer_address=row.customer_address,
             customer_phone=row.customer_phone,

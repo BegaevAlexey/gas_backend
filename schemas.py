@@ -116,6 +116,8 @@ class OrderUpdateExecutorRequest(BaseModel):
 # Краткая строка заявки для оператора: id, исполнитель (ФИО), тип работ
 class OrderListItemOperator(BaseModel):
     id: int
+    creator_name: str
+    creator_surname: str
     customer_name: str
     customer_address: str
     customer_phone: str
