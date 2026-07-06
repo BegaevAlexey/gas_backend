@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 import uvicorn
 
 from fastapi import FastAPI, Depends, HTTPException, status, Path
@@ -271,13 +271,13 @@ def create_order(request: UuidRequest, order_data: OrderCreateUpdate, db: Sessio
     # db.refresh(new_order)  # не нужен, если не возвращаем объект
     # 3. Возвращаем простой JSON
     return OrderStatusResponse(
-        message="hello",
+        message="Create order",
         order_id=new_order.id
     )
 
 # Запрос на редактирование заявки от оператора
 # --- Оператор: полное редактирование ---
-@app.post("/api/order/update/operator/{order_id}")
+@app.post("/api/order/update/operator/{order_id}", response_model=OrderStatusResponse)
 def update_order_operator(
     payload: OrderUpdateOperatorRequest,
     order_id: int = Path(..., ge=1),
@@ -311,20 +311,39 @@ def update_order_operator(
     #     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Нет прав на обновление этой заявки")
 
     # 4. Применяем обновления только для переданных полей (частичное обновление)
-    if payload.status is not None:
-        order.status = payload.status
-    if payload.comment is not None:
-        order.comment = payload.comment
+    # Внешние ключи
+    if payload.executor_id is not None:
+        order.executor_id = payload.executor_id
+    if payload.type_work_id is not None:
+        order.type_work_id = payload.type_work_id
+
+    # Данные заказчика
+    if payload.customer_name is not None:
+        order.customer_name = payload.customer_name
+    if payload.customer_phone is not None:
+        order.customer_phone = payload.customer_phone
+    if payload.customer_address is not None:
+        order.customer_address = payload.customer_address
+
+    # Дополнительные поля
+    if payload.agent is not None:
+        order.agent = payload.agent
+    if payload.description is not None:
+        order.description = payload.description
+
+    # Финансы
     if payload.price is not None:
         order.price = payload.price
     if payload.costs is not None:
         order.costs = payload.costs
+
+    # Даты
     if payload.due_date is not None:
         order.due_date = payload.due_date
 
     # Обновляем метаданные аудита
     order.updated_by = operator.id
-    order.updated_at = datetime.utcnow()
+    order.updated_at = datetime.now(timezone.utc)
 
     try:
         db.commit()
@@ -336,11 +355,10 @@ def update_order_operator(
             detail="Ошибка при обновлении заявки"
         )
 
-    return {
-        "status": "success",
-        "message": "Заявка успешно обновлена",
-        "order_id": order.id
-    }
+    return OrderStatusResponse(
+        message="Update order",
+        order_id=order_id
+    )
 
 # Запрос на редактирование заявки от исполнителя
 # --- Исполнитель: только тип работ ---
