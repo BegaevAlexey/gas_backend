@@ -528,15 +528,15 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
 @app.post("/api/order/list/executor", response_model=OrdersListExecutorResponse)
 def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
     # 1. Проверяем, что пользователь существует
-    operator = db.query(User).filter(User.uuid == request.uuid).first()
-    if not operator:
+    executor = db.query(User).filter(User.uuid == request.uuid).first()
+    if not executor:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Оператор не найден")
 
     # 2. Формируем список: заказы + исполнитель (если есть) + тип работ
     CreatorUser = aliased(User)
     CreatorPrivateData = aliased(PrivateData)
 
-    # Запрос
+    # Запрос - теперь используем INNER JOIN для исполнителя
     query = (
         db.query(
             Order.id,
@@ -557,12 +557,13 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
             Order.description,
             Order.is_active
         )
-        .outerjoin(User, Order.executor_id == User.id)  # исполнитель
-        .outerjoin(PrivateData, User.id == PrivateData.user_id)  # личные данные исполнителя
+        .join(User, Order.executor_id == User.id)  # INNER JOIN - только заявки с исполнителем
+        .join(PrivateData, User.id == PrivateData.user_id)  # INNER JOIN - данные исполнителя
         .outerjoin(CreatorUser, Order.user_id == CreatorUser.id)  # создатель (оператор)
         .outerjoin(CreatorPrivateData, CreatorUser.id == CreatorPrivateData.user_id)  # личные данные создателя
         .join(TypeWork, Order.type_work_id == TypeWork.id)  # тип работ
         .filter(Order.is_active == True)
+        .filter(Order.executor_id == executor.id)
         .all()
     )
 
