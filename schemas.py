@@ -108,10 +108,10 @@ class OrderUpdateOperatorRequest(BaseModel):
     costs: Optional[float] = None
     due_date: Optional[datetime] = None
 
-# Для исполнителя: только тип работ
+# Модель для обновления заявки исполнителем
 class OrderUpdateExecutorRequest(BaseModel):
-    uuid: str  # UUID оператора (для проверки прав)
-    type_work_id: int
+    uuid: str
+    type_work_id: Optional[int] = None
 
 # Краткая строка заявки для оператора: id, исполнитель (ФИО), тип работ
 class OrderListItemOperator(BaseModel):
@@ -133,3 +133,17 @@ class OrderListItemOperator(BaseModel):
 
 class OrdersListOperatorResponse(BaseModel):
     orders: List[OrderListItemOperator]
+
+class OrderListItemExecutor(BaseModel):
+    id: int
+    creator_name: str
+    creator_surname: str
+    customer_name: str
+    customer_address: str
+    customer_phone: str
+    type_work_name: str
+    due_date: datetime
+    description: Optional[str] = None
+
+class OrdersListExecutorResponse(BaseModel):
+    orders: List[OrderListItemExecutor]

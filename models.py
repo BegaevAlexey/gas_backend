@@ -141,6 +141,14 @@ class Order(Base):
         nullable=True
     )
 
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="true",  # Для БД значение по умолчанию
+        index=True  # Для ускорения поиска
+    )
+
     # Связи
     user: Mapped["User"] = relationship(
         back_populates="orders_created",

@@ -11,7 +11,7 @@ from models import User, PrivateData, TypeWork, Order
 from schemas import AdminRegisterUserRequest, LoginRequest, LoginResponse, UuidRequest, PrivateDataResponse, \
     TypeWorkResponse, TypesWorkListResponse, ExecutorsListResponse, ExecutorListItem, OrderCreateUpdate, \
     OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest, UserData, OrderStatusResponse, \
-    OrderListItemOperator, OrdersListOperatorResponse
+    OrderListItemOperator, OrdersListOperatorResponse, OrderListItemExecutor, OrdersListExecutorResponse
 
 from utils.password import hash_password
 
@@ -128,7 +128,7 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
 
 
 # Запрос персональных данных
-@app.post("/api/private_data")
+@app.post("/api/private_data", response_model=PrivateDataResponse)
 def get_private_data(request: UuidRequest, db: Session = Depends(get_db)):
     # 1. Ищем пользователя по uuid
     user = db.query(User).filter(User.uuid == request.uuid).first()
@@ -145,8 +145,8 @@ def get_private_data(request: UuidRequest, db: Session = Depends(get_db)):
         )
 
     # 2. Получаем связанные private_data
-    # благодаря relationship можно взять user.private
-    private = user.private
+    # благодаря relationship можно взять user.private_data
+    private = user.private_data
     if not private:
         # если записи в private_data нет — тоже ошибка или пустой объект, зависит от требований
         raise HTTPException(
@@ -305,6 +305,12 @@ def update_order_operator(
             detail="Заявка не найдена"
         )
 
+    if not order.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Заявка неактивна"
+        )
+
     # 3. Проверка прав: оператор может обновлять любую заявку (или можно добавить проверку по user_id, если нужно)
     # Если требуется, чтобы обновлять мог только тот, кто создал:
     # if order.user_id != operator.id:
@@ -357,6 +363,58 @@ def update_order_operator(
 
     return OrderStatusResponse(
         message="Update order",
+        order_id=order_id
+    )
+
+# Запрос на удаление заявки
+# --- Оператор: полное редактирование ---
+@app.post("/api/order/remove/operator/{order_id}", response_model=OrderStatusResponse)
+def update_order_operator(request: UuidRequest, order_id: int = Path(..., ge=1), db: Session = Depends(get_db)):
+    # Находим пользователя по uuid
+    operator = db.query(User).filter(User.uuid == request.uuid).first()
+    if not operator:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Оператор не найден"
+        )
+
+    if not operator.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь деактивирован"
+        )
+
+    # Находим заявку
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Заявка не найдена"
+        )
+
+    if not order.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Заявка уже удалена"
+        )
+
+    # Выполняем мягкое удаление
+    order.is_active = False
+    order.updated_by = operator.id
+    order.updated_at = datetime.now(timezone.utc)
+
+    # Сохраняем изменения
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Ошибка при удалении заявки: {str(e)}"
+        )
+
+    return OrderStatusResponse(
+        message="Remove order",
         order_id=order_id
     )
 
@@ -432,13 +490,15 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
             Order.due_date,
             Order.price,
             Order.costs,
-            Order.description
+            Order.description,
+            Order.is_active
         )
         .outerjoin(User, Order.executor_id == User.id)  # исполнитель
         .outerjoin(PrivateData, User.id == PrivateData.user_id)  # личные данные исполнителя
         .outerjoin(CreatorUser, Order.user_id == CreatorUser.id)  # создатель (оператор)
         .outerjoin(CreatorPrivateData, CreatorUser.id == CreatorPrivateData.user_id)  # личные данные создателя
         .join(TypeWork, Order.type_work_id == TypeWork.id)  # тип работ
+        .filter(Order.is_active == True)
         .all()
     )
 
@@ -463,6 +523,65 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
     ]
 
     return OrdersListOperatorResponse(orders=items)
+
+# Запрос на список заявок от исполнителя
+@app.post("/api/order/list/executor", response_model=OrdersListExecutorResponse)
+def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
+    # 1. Проверяем, что пользователь существует
+    operator = db.query(User).filter(User.uuid == request.uuid).first()
+    if not operator:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Оператор не найден")
+
+    # 2. Формируем список: заказы + исполнитель (если есть) + тип работ
+    CreatorUser = aliased(User)
+    CreatorPrivateData = aliased(PrivateData)
+
+    # Запрос
+    query = (
+        db.query(
+            Order.id,
+            Order.customer_name,
+            Order.customer_address,
+            Order.customer_phone,
+            Order.agent,
+            # Информация об исполнителе
+            PrivateData.name.label("executor_name"),
+            PrivateData.surname.label("executor_surname"),
+            # Информация о создателе (операторе)
+            CreatorPrivateData.name.label("creator_name"),
+            CreatorPrivateData.surname.label("creator_surname"),
+            TypeWork.name.label("type_work_name"),
+            Order.due_date,
+            Order.price,
+            Order.costs,
+            Order.description,
+            Order.is_active
+        )
+        .outerjoin(User, Order.executor_id == User.id)  # исполнитель
+        .outerjoin(PrivateData, User.id == PrivateData.user_id)  # личные данные исполнителя
+        .outerjoin(CreatorUser, Order.user_id == CreatorUser.id)  # создатель (оператор)
+        .outerjoin(CreatorPrivateData, CreatorUser.id == CreatorPrivateData.user_id)  # личные данные создателя
+        .join(TypeWork, Order.type_work_id == TypeWork.id)  # тип работ
+        .filter(Order.is_active == True)
+        .all()
+    )
+
+    items = [
+        OrderListItemExecutor(
+            id=row.id,
+            creator_name=row.creator_name,
+            creator_surname=row.creator_surname,
+            customer_name=row.customer_name,
+            customer_address=row.customer_address,
+            customer_phone=row.customer_phone,
+            type_work_name=row.type_work_name,
+            due_date=row.due_date,
+            description=row.description
+        )
+        for row in query
+    ]
+
+    return OrdersListExecutorResponse(orders=items)
 
 if __name__ == "__main__":
     print("🚀 Запуск сервера...")
