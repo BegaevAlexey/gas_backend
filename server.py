@@ -1,3 +1,5 @@
+import logging
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import uvicorn
 
@@ -5,6 +7,7 @@ from fastapi import FastAPI, Depends, HTTPException, status, Path
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import aliased
 from passlib.context import CryptContext
+from uvicorn.logging import ColourizedFormatter
 
 from database import get_db, SessionLocal
 from models import User, PrivateData, TypeWork, Order
@@ -17,7 +20,6 @@ from utils.password import hash_password
 
 app = FastAPI()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
 
 # Запрос на создание нового пользователя
 # Запрос: почта и пароль
@@ -585,6 +587,14 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
     return OrdersListExecutorResponse(orders=items)
 
 if __name__ == "__main__":
+    log_config = uvicorn.config.LOGGING_CONFIG
+
+    log_config["formatters"]["access"]["fmt"] = "%(asctime)s - %(levelname)s - %(message)s"
+    log_config["formatters"]["access"]["datefmt"] = "%Y-%m-%d %H:%M:%S"
+
+    log_config["formatters"]["default"]["fmt"] = "%(asctime)s - %(levelname)s - %(message)s"
+    log_config["formatters"]["default"]["datefmt"] = "%Y-%m-%d %H:%M:%S"
+
     print("🚀 Запуск сервера...")
 
     print("\n🔗 http://localhost:8000")
@@ -594,5 +604,6 @@ if __name__ == "__main__":
     uvicorn.run(
         app,  # Передаем объект app напрямую
         host="0.0.0.0",
-        port=8000
+        port=8000,
+        log_config=log_config
     )
