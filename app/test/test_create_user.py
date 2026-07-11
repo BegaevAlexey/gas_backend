@@ -2,7 +2,7 @@ import json
 import os.path
 from typing import List, Any
 
-from utils.create_user import create_user_db, UserData
+from app.utils.create_user import create_user_db, UserData
 
 def parse_users_from_json_object(json_obj: Any) -> List[UserData]:
     """

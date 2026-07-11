@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  fastapi-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fastapi-server
+    restart: unless-stopped
+    volumes:
+      # Прокидываем директорию с кодом (не копируем!)
+      - ./app:/app
+    ports:
+      # Хост:Контейнер - перенаправляем порт
+      - "8080:8000"
+    environment:
+      - PORT=8000
+      - PYTHONUNBUFFERED=1
+    # Дополнительные переменные окружения
+    env_file:
+      - .env
+    # Политика перезапуска для автозапуска
+    restart: unless-stopped

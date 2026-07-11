@@ -3,9 +3,9 @@ import sys
 from getpass import getpass
 from sqlalchemy.orm import Session
 
-from database import engine, SessionLocal
-from models import User, PrivateData
-from utils.password import hash_password  # тот же hash_password, что в бэкенде
+from app.database import SessionLocal
+from app.models import User, PrivateData
+from app.utils.password import hash_password  # тот же hash_password, что в бэкенде
 
 class UserData:
     def __init__(self, mail: str, pwd: str, name: str, surname: str, phone: str, address: str, status: str):

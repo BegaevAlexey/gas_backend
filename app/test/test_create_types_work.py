@@ -4,8 +4,8 @@ import sys
 import argparse
 from sqlalchemy.orm import Session
 
-from database import SessionLocal
-from models import TypeWork
+from app.database import SessionLocal
+from app.models import TypeWork
 
 def add_single_type(name: str, db: Session):
     existing = db.query(TypeWork).filter(TypeWork.name == name).first()

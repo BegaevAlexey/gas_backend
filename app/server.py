@@ -1,5 +1,3 @@
-import logging
-from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import uvicorn
 
@@ -7,7 +5,6 @@ from fastapi import FastAPI, Depends, HTTPException, status, Path
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import aliased
 from passlib.context import CryptContext
-from uvicorn.logging import ColourizedFormatter
 
 from database import get_db, SessionLocal
 from models import User, PrivateData, TypeWork, Order
