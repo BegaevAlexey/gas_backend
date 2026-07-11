@@ -18,10 +18,10 @@ services:
       - .env
     # Подключаем сервис к общей сети базы данных
     networks:
-      - app_db_net
+      - gas_service_network
 
 # Объявляем внешнюю сеть в конце файла
 networks:
-  app_db_net:
+  gas_service_network:
     external: true
-    name: db_default
+    name: gas_service_network
