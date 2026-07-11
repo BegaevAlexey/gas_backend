@@ -8,16 +8,20 @@ services:
     container_name: fastapi-server
     restart: unless-stopped
     volumes:
-      # Прокидываем директорию с кодом (не копируем!)
       - ./app:/app
     ports:
-      # Хост:Контейнер - перенаправляем порт
       - "8080:8000"
     environment:
       - PORT=8000
       - PYTHONUNBUFFERED=1
-    # Дополнительные переменные окружения
     env_file:
       - .env
-    # Политика перезапуска для автозапуска
-    restart: unless-stopped
+    # Подключаем сервис к общей сети базы данных
+    networks:
+      - app_db_net
+
+# Объявляем внешнюю сеть в конце файла
+networks:
+  app_db_net:
+    external: true
+    name: db_default

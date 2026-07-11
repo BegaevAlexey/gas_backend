@@ -5,6 +5,11 @@
 
 ### Сборка приложения
 
+Если нужно удалить старый контейнер:
+```shell
+docker-compose down -v
+```
+Сборка нового
 ```shell
 git clone ...
 cd gas_backend
@@ -17,6 +22,12 @@ docker-compose up -d
 ```shell
 docker-compose build --no-cache
 docker-compose up -d
+```
+
+### Запуск контейнера
+
+```shell
+docker start fastapi-server
 ```
 
 ### Проверка работы сервера
