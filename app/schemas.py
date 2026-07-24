@@ -57,6 +57,15 @@ class TypeWorkResponse(BaseModel):
 class TypesWorkListResponse(BaseModel):
     types: List[TypeWorkResponse]
 
+# Статусы заявки: новая заявка, пауза, отмена и т.д.
+class OrderStatusId(BaseModel):
+    id: int
+    name: str
+
+# Список статусов заявок
+class OrderStatusIdListResponse(BaseModel):
+    statuses: List[OrderStatusId]
+
 class OrderCreateUpdate(BaseModel):
     customer_name: str
     customer_phone: str
@@ -66,6 +75,7 @@ class OrderCreateUpdate(BaseModel):
 
     type_work_id: int
     executor_id: Optional[int] = None
+    order_status_id: int = 1  # По умолчанию "новая"
 
     price: float
     costs: float
@@ -86,6 +96,7 @@ class OrderUpdateOperator(BaseModel):
 
     type_work_id: Optional[int] = None
     executor_id: Optional[int] = None
+    order_status_id: Optional[int] = None
 
     price: Optional[float] = None
     costs: Optional[float] = None
@@ -103,6 +114,7 @@ class OrderUpdateOperatorRequest(BaseModel):
 
     type_work_id: Optional[int] = None
     executor_id: Optional[int] = None
+    order_status_id: Optional[int] = None
 
     price: Optional[float] = None
     costs: Optional[float] = None
@@ -111,7 +123,7 @@ class OrderUpdateOperatorRequest(BaseModel):
 # Модель для обновления заявки исполнителем
 class OrderUpdateExecutorRequest(BaseModel):
     uuid: str
-    type_work_id: Optional[int] = None
+    order_status_id: Optional[int] = None
 
 # Краткая строка заявки для оператора: id, исполнитель (ФИО), тип работ
 class OrderListItemOperator(BaseModel):
@@ -125,6 +137,7 @@ class OrderListItemOperator(BaseModel):
     executor_name: Optional[str] = None      # Фамилия + Имя из private_data
     executor_surname: Optional[str] = None
     type_work_name: str
+    order_status_id: str
     due_date: datetime
     price: float
     costs: float
@@ -142,6 +155,7 @@ class OrderListItemExecutor(BaseModel):
     customer_address: str
     customer_phone: str
     type_work_name: str
+    order_status_name: str
     due_date: datetime
     description: Optional[str] = None
 

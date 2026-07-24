@@ -87,6 +87,20 @@ class TypeWork(Base):
         return f"<TypeWork(id={self.id}, name={self.name})>"
 
 
+class OrderStatus(Base):
+    """Модель для статусов заявок (справочник)"""
+    __tablename__ = "order_statuses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+
+    # Связь с заказами
+    orders: Mapped[List["Order"]] = relationship(back_populates="status")
+
+    def __repr__(self) -> str:
+        return f"<OrderStatus(id={self.id}, name={self.name})>"
+
+
 class Order(Base):
     __tablename__ = "orders"
 
@@ -106,6 +120,12 @@ class Order(Base):
     type_work_id: Mapped[int] = mapped_column(
         ForeignKey("types_work.id"),
         nullable=False,
+        index=True
+    )
+    order_status_id: Mapped[int] = mapped_column(
+        ForeignKey("order_statuses.id", ondelete="RESTRICT"),
+        nullable=False,
+        default=1,  # По умолчанию 'new' (предполагаем, что id=1)
         index=True
     )
 
@@ -159,6 +179,7 @@ class Order(Base):
         foreign_keys=[executor_id]
     )
     type_work: Mapped["TypeWork"] = relationship(back_populates="orders")
+    status: Mapped["OrderStatus"] = relationship(back_populates="orders")  # Связь со статусом
     updated_by_user: Mapped[Optional["User"]] = relationship(
         back_populates="orders_updated",
         foreign_keys=[updated_by]
@@ -169,5 +190,17 @@ class Order(Base):
         """Расчет прибыли по заказу"""
         return float(self.price) - float(self.costs)
 
+    @property
+    def status_name(self) -> str:
+        """Получение названия статуса заявки"""
+        return self.status.name if self.status else None
+
     def __repr__(self) -> str:
-        return f"<Order(id={self.id}, customer={self.customer_name}, price={self.price})>"
+        return f"<Order(id={self.id}, customer={self.customer_name}, status={self.status_name}, price={self.price})>"
+
+
+# Создание составного индекса для частых фильтраций
+# (это можно добавить в __table_args__ класса Order)
+Order.__table_args__ = (
+    Index('idx_orders_status_active', 'order_status_id', 'is_active'),
+)

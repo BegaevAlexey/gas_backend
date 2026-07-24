@@ -7,11 +7,12 @@ from sqlalchemy.orm import aliased
 from passlib.context import CryptContext
 
 from database import get_db, SessionLocal
-from models import User, PrivateData, TypeWork, Order
+from models import User, PrivateData, TypeWork, Order, OrderStatus
 from schemas import AdminRegisterUserRequest, LoginRequest, LoginResponse, UuidRequest, PrivateDataResponse, \
     TypeWorkResponse, TypesWorkListResponse, ExecutorsListResponse, ExecutorListItem, OrderCreateUpdate, \
     OrderUpdateOperator, OrderUpdateOperatorRequest, OrderUpdateExecutorRequest, UserData, OrderStatusResponse, \
-    OrderListItemOperator, OrdersListOperatorResponse, OrderListItemExecutor, OrdersListExecutorResponse
+    OrderListItemOperator, OrdersListOperatorResponse, OrderListItemExecutor, OrdersListExecutorResponse, \
+    OrderStatusIdListResponse, OrderStatusId
 
 from utils.password import hash_password
 
@@ -195,6 +196,38 @@ def get_types_work(request: UuidRequest, db: Session = Depends(get_db)):
         types=[TypeWorkResponse(id=t.id, name=t.name) for t in types]
     )
 
+# Запрос списка статусов заявок
+# Запрос: uuid
+# Ответ: список[id, стровокое написание работ]
+@app.post("/api/order_statuses", response_model=OrderStatusIdListResponse)
+def get_types_work(request: UuidRequest, db: Session = Depends(get_db)):
+    # 1. Проверяем, что пользователь с таким uuid существует
+    user = db.query(User).filter(User.uuid == request.uuid).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Пользователь не найден"
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь деактивирован"
+        )
+
+    # 2. Получаем все статусы заявок
+    # В реальном проекте можно добавить фильтрацию по статусу пользователя,
+    # если исполнителям и операторам нужны разные списки.
+    statuses = db.query(OrderStatus).all()
+
+    if not statuses:
+        # Если справочник пустой — можно вернуть пустой список, а не ошибку.
+        return OrderStatusIdListResponse(statuses=[])
+
+    return OrderStatusIdListResponse(
+        statuses=[OrderStatusId(id=t.id, name=t.name) for t in statuses]
+    )
+
 # Запрос списка иполнителей
 # Запрос: uuid
 # Ответ: список[id пользователя, имя пользователя, фамилия пользователя]
@@ -250,6 +283,7 @@ def create_order(request: UuidRequest, order_data: OrderCreateUpdate, db: Sessio
         user_id=operator.id,
         executor_id=order_data.executor_id,
         type_work_id=order_data.type_work_id,
+        order_status_id=order_data.order_status_id,
 
         customer_name=order_data.customer_name,
         customer_phone=order_data.customer_phone,
@@ -321,6 +355,8 @@ def update_order_operator(
         order.executor_id = payload.executor_id
     if payload.type_work_id is not None:
         order.type_work_id = payload.type_work_id
+    if payload.order_status_id is not None:
+        order.order_status_id = payload.order_status_id
 
     # Данные заказчика
     if payload.customer_name is not None:
@@ -418,7 +454,7 @@ def update_order_operator(request: UuidRequest, order_id: int = Path(..., ge=1),
     )
 
 # Запрос на редактирование заявки от исполнителя
-# --- Исполнитель: только тип работ ---
+# --- Исполнитель: только статус работ ---
 @app.post("/api/order/update/executor/{order_id}")
 def update_order_executor(
     request: OrderUpdateExecutorRequest,
@@ -445,7 +481,7 @@ def update_order_executor(
     #     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Нельзя править чужую заявку")
 
     # Меняем только type_work_id
-    order.type_work_id = request.type_work_id
+    order.order_status_id = request.order_status_id
 
     # Фиксируем изменения
     order.updated_at = datetime.now()
@@ -455,7 +491,7 @@ def update_order_executor(
 
     return {
         "status": "success",
-        "message": "Тип работ успешно обновлён исполнителем",
+        "message": "Статус заявки успешно обновлён исполнителем",
         "order_id": order.id
     }
 
@@ -486,6 +522,7 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
             CreatorPrivateData.name.label("creator_name"),
             CreatorPrivateData.surname.label("creator_surname"),
             TypeWork.name.label("type_work_name"),
+            OrderStatus.name.label("order_status_name"),
             Order.due_date,
             Order.price,
             Order.costs,
@@ -497,6 +534,7 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
         .outerjoin(CreatorUser, Order.user_id == CreatorUser.id)  # создатель (оператор)
         .outerjoin(CreatorPrivateData, CreatorUser.id == CreatorPrivateData.user_id)  # личные данные создателя
         .join(TypeWork, Order.type_work_id == TypeWork.id)  # тип работ
+        .join(OrderStatus, Order.order_status_id == OrderStatus.id)  # статус заявки
         .filter(Order.is_active == True)
         .all()
     )
@@ -513,6 +551,7 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
             executor_name=row.executor_name,
             executor_surname=row.executor_surname,
             type_work_name=row.type_work_name,
+            order_status_id=row.order_status_name,
             due_date=row.due_date,
             price=row.price,
             costs=row.costs,
@@ -550,6 +589,7 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
             CreatorPrivateData.name.label("creator_name"),
             CreatorPrivateData.surname.label("creator_surname"),
             TypeWork.name.label("type_work_name"),
+            OrderStatus.name.label("order_status_name"),
             Order.due_date,
             Order.price,
             Order.costs,
@@ -561,6 +601,7 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
         .outerjoin(CreatorUser, Order.user_id == CreatorUser.id)  # создатель (оператор)
         .outerjoin(CreatorPrivateData, CreatorUser.id == CreatorPrivateData.user_id)  # личные данные создателя
         .join(TypeWork, Order.type_work_id == TypeWork.id)  # тип работ
+        .join(OrderStatus, Order.order_status_id == OrderStatus.id)  # статус заявки
         .filter(Order.is_active == True)
         .filter(Order.executor_id == executor.id)
         .all()
@@ -575,6 +616,7 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
             customer_address=row.customer_address,
             customer_phone=row.customer_phone,
             type_work_name=row.type_work_name,
+            order_status_name=row.order_status_name,
             due_date=row.due_date,
             description=row.description
         )
