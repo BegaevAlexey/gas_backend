@@ -200,7 +200,7 @@ def get_types_work(request: UuidRequest, db: Session = Depends(get_db)):
 # Запрос: uuid
 # Ответ: список[id, стровокое написание работ]
 @app.post("/api/order_statuses", response_model=OrderStatusIdListResponse)
-def get_types_work(request: UuidRequest, db: Session = Depends(get_db)):
+def get_order_statuses(request: UuidRequest, db: Session = Depends(get_db)):
     # 1. Проверяем, что пользователь с таким uuid существует
     user = db.query(User).filter(User.uuid == request.uuid).first()
     if not user:
@@ -455,7 +455,7 @@ def update_order_operator(request: UuidRequest, order_id: int = Path(..., ge=1),
 
 # Запрос на редактирование заявки от исполнителя
 # --- Исполнитель: только статус работ ---
-@app.post("/api/order/update/executor/{order_id}")
+@app.post("/api/order/update/executor/{order_id}", response_model=OrderStatusResponse)
 def update_order_executor(
     request: OrderUpdateExecutorRequest,
     order_id: int = Path(..., ge=1),
@@ -489,11 +489,10 @@ def update_order_executor(
 
     db.commit()
 
-    return {
-        "status": "success",
-        "message": "Статус заявки успешно обновлён исполнителем",
-        "order_id": order.id
-    }
+    return OrderStatusResponse(
+        message="Update order",
+        order_id=order_id
+    )
 
 # Запрос на список заявок от оператора
 @app.post("/api/order/list/operator", response_model=OrdersListOperatorResponse)
@@ -551,7 +550,7 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
             executor_name=row.executor_name,
             executor_surname=row.executor_surname,
             type_work_name=row.type_work_name,
-            order_status_id=row.order_status_name,
+            order_status_name=row.order_status_name,
             due_date=row.due_date,
             price=row.price,
             costs=row.costs,
@@ -564,7 +563,7 @@ def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
 
 # Запрос на список заявок от исполнителя
 @app.post("/api/order/list/executor", response_model=OrdersListExecutorResponse)
-def list_orders_operator(request: UuidRequest, db: Session = Depends(get_db)):
+def list_orders_executor(request: UuidRequest, db: Session = Depends(get_db)):
     # 1. Проверяем, что пользователь существует
     executor = db.query(User).filter(User.uuid == request.uuid).first()
     if not executor:

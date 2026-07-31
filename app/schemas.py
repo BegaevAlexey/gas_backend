@@ -137,7 +137,7 @@ class OrderListItemOperator(BaseModel):
     executor_name: Optional[str] = None      # Фамилия + Имя из private_data
     executor_surname: Optional[str] = None
     type_work_name: str
-    order_status_id: str
+    order_status_name: str
     due_date: datetime
     price: float
     costs: float
